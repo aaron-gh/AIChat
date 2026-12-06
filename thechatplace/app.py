@@ -57,6 +57,24 @@ def is_hub_window_title(title: str) -> bool:
     return title == APP_TITLE or title.endswith(f" — {APP_TITLE}")
 
 
+def wx_import_error(exc: BaseException, frozen: Optional[bool] = None,
+                    platform: str = sys.platform) -> str:
+    """What to print when wx can't be imported. From source it's a missing
+    wxPython. In a built copy wx is bundled, so the cause is a system library
+    the bundled wxWidgets links to: the Linux build leaves those to the
+    distribution (build_linux.sh), and a plain Debian 13 desktop lacks
+    libpcre2-32. The loader's own message names the library."""
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if not frozen:
+        return f"The Chat Place needs wxPython: pip install -r requirements.txt ({exc})"
+    text = f"The Chat Place couldn't start: {exc}"
+    if platform.startswith("linux"):
+        text += ("\nInstall the libraries it needs: sudo apt install libpcre2-32-0 libcurl4t64 "
+                 "on Debian and Ubuntu, sudo dnf install pcre2-utf32 libcurl on Fedora.")
+    return text
+
+
 def smoke_test(out_path: str) -> int:
     """Check a packaged build has everything it needs, without opening a
     window, and write what was found as JSON. CI runs the built exe with
@@ -340,8 +358,8 @@ def main(argv: Optional[list] = None) -> int:
     install_error_logging()
     try:
         import wx
-    except ImportError:
-        print("The Chat Place needs wxPython: pip install -r requirements.txt", file=sys.stderr)
+    except ImportError as exc:
+        print(wx_import_error(exc), file=sys.stderr)
         return 1
     from .ui.main_frame import MainFrame
 

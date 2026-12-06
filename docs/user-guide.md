@@ -79,8 +79,9 @@ VoiceOver Utility, General.
 **Linux** (a preview): download `TheChatPlace-linux-x64.AppImage`, or
 `TheChatPlace-linux-arm64.AppImage` for an Arm PC such as the MNT Reform, put it where you keep
 programs, make it executable (`chmod +x`) and run it. Its first start adds The Chat Place to your
-desktop's menu. It needs FUSE 2 to run (`sudo apt install libfuse2t64` on Debian 13 and Ubuntu
-24.04), and Orca and speech-dispatcher for speech. Claude Code's sign-in opens a web page; without
+desktop's menu. It needs FUSE 2 to run, and PCRE2's 32-bit library and libcurl to start
+(`sudo apt install libfuse2t64 libpcre2-32-0 libcurl4t64` on Debian 13 and Ubuntu 24.04), and
+Orca and speech-dispatcher for speech. Claude Code's sign-in opens a web page; without
 a web browser, open the link the terminal shows on another computer or phone.
 
 If Claude Code isn't signed in, your chats are still listed; only sending a message needs a
