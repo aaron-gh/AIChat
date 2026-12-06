@@ -401,7 +401,11 @@ STEPS = [
     Step("Codex more folders", ["Tab"], expect=["More folders"], refuse=["Delete removes one"]),
     Step("Codex add folder", ["Tab"], expect=["Add Folder"]),
     Step("Close Codex Chat Options", ["Escape"]),
-    Step("Chat Options", [], trigger="chat-options", expect=["Chat Options: Visual probe", "Run as agent"],
+    # Its agents and styles come a second after it opens (chat_options), so
+    # the Tab is pressed once they have (#540).
+    Step("Chat Options", [], trigger="chat-options",
+         expect=["Chat Options: Visual probe", "Run as agent",
+                 "This folder's agents and output styles are ready"],
          refuse=["unlabeled", "unlabelled"]),
     Step("Chat Options, agent description", ["Tab"], expect=["Agent description"]),
     Step("Chat Options, output style", ["Tab"], expect=["Output style"]),
@@ -891,9 +895,23 @@ def stop_background_task(frame) -> None:
 
 def chat_options(frame) -> None:
     """Chat, Chat Settings, Chat Options on the probe's own session, open by
-    then (#468, #596). After the timer's call, as the dialog is modal."""
+    then (#468, #596). After the timer's call, as the dialog is modal.
+
+    The folder's agents and styles come a second after it opens, with the
+    focus on Run as Agent, as real Claude Code's take a while. The probe's
+    came at once, so they were filled in before the dialog was shown, or
+    after, depending on timing; after, filling them emptied the Agent box
+    for a moment, GTK took the focus off it, and the first Tab went back to
+    it (#540)."""
     import wx
+    frame._chat_choices_cache().clear()
+    load = frame._load_chat_choices
+
+    def later(folder, done):
+        wx.CallLater(1000, load, folder, done)
+    frame._load_chat_choices = later  # taken by the dialog as it's made
     wx.CallAfter(frame.on_chat_options)
+    wx.CallAfter(lambda: frame.__dict__.pop("_load_chat_choices", None))
 
 
 def new_session_start_from(frame, in_use: bool = False) -> None:
