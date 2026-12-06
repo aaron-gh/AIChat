@@ -441,6 +441,22 @@ def _button_names(choice) -> list:
             for button in gtk_a11y._combo_buttons(gtk_a11y._target(choice))]
 
 
+def _show(window, choice) -> None:
+    """Show ``window`` and wait until ``choice`` is mapped. With a window
+    manager running (the Orca job's openbox), wxGTK shows a frame only once
+    the window manager has said how big its borders are, so not within Show."""
+    import time
+    import wx
+    window.Show()
+    mapped = gtk_a11y._load()[0].gtk_widget_get_mapped
+    end = time.monotonic() + 10
+    while not mapped(gtk_a11y._target(choice)) and time.monotonic() < end:
+        wx.GetApp().ProcessPendingEvents()
+        wx.YieldIfNeeded()
+        time.sleep(0.01)
+    assert mapped(gtk_a11y._target(choice))
+
+
 @atk
 def test_a_choice_boxs_inner_button_has_its_name(app):
     """Focus on a choice box is on GTK's toggle button inside it, which Orca
@@ -455,7 +471,7 @@ def test_a_choice_boxs_inner_button_has_its_name(app):
         assert _button_names(choice) == ["Back up automatically"]
         set_accessible_name(choice, "Back up")  # named again: the button too
         assert _button_names(choice) == ["Back up"]
-        frame.Show()
+        _show(frame, choice)
         assert gtk_a11y.combo_buttons(frame) == [{"combo": "Back up", "name": "Back up"}]
     finally:
         frame.Destroy()
@@ -474,12 +490,12 @@ def test_a_choice_boxs_button_without_a_name_is_named_when_shown(app):
         for button in gtk_a11y._combo_buttons(gtk_a11y._target(choice)):
             gtk_a11y._set_widget_name(button, "")
         assert _button_names(choice) == [""]
-        frame.Show()
+        _show(frame, choice)
         assert _button_names(choice) == ["Back up automatically"]
         for button in gtk_a11y._combo_buttons(gtk_a11y._target(choice)):
             gtk_a11y._set_widget_name(button, "")
         choice.Hide()
-        choice.Show()
+        _show(choice, choice)
         assert _button_names(choice) == ["Back up automatically"]
     finally:
         frame.Destroy()
@@ -492,8 +508,8 @@ def test_the_orca_audit_finds_a_choice_boxs_unnamed_button(app):
     import wx
     frame = wx.Frame(None)
     try:
-        wx.Choice(frame, choices=["Off"])
-        frame.Show()
+        choice = wx.Choice(frame, choices=["Off"])
+        _show(frame, choice)
         found = gtk_a11y.combo_buttons(frame)
         assert len(found) == 1 and found[0]["name"] == ""
     finally:
