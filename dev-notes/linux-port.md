@@ -32,8 +32,10 @@ Orca's read-status-bar command finds the parts.
 
 wxGTK links labels at idle time, in `RealizeTabOrder`, to the next focusable sibling, and that
 includes a radio box's label: Settings' first check box became "Announcements, Announce when
-any listed session finishes a turn". `gtk_a11y.forget_labels` removes it, on the dialog's first
-idle event (any earlier and wx links it again).
+any listed session finishes a turn". It runs again whenever a control is enabled, added or
+removed, so removing the link once didn't last (#793: choosing a speech engine with a rate enables
+Speaking Rate). `gtk_a11y.unlink_own_label` connects to the radio box label's
+`notify::mnemonic-widget` and clears the mnemonic widget each time wx sets it.
 
 ## The messages list's rows (#11)
 

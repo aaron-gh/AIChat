@@ -83,13 +83,18 @@ def _load():
             gtk.gtk_widget_get_toplevel.argtypes = [vp]
             gtk.gtk_widget_list_mnemonic_labels.restype = vp
             gtk.gtk_widget_list_mnemonic_labels.argtypes = [vp]
-            gtk.gtk_widget_remove_mnemonic_label.argtypes = [vp, vp]
             gtk.gtk_label_get_type.restype = ctypes.c_size_t
             gtk.gtk_widget_get_can_focus.restype = b
             gtk.gtk_widget_get_can_focus.argtypes = [vp]
             gtk.gtk_widget_set_can_focus.argtypes = [vp, b]
             gtk.gtk_label_get_mnemonic_widget.restype = vp
             gtk.gtk_label_get_mnemonic_widget.argtypes = [vp]
+            gtk.gtk_label_set_mnemonic_widget.argtypes = [vp, vp]
+            gtk.gtk_label_get_text.restype = cp
+            gtk.gtk_label_get_text.argtypes = [vp]
+            gtk.gtk_frame_get_type.restype = ctypes.c_size_t
+            gtk.gtk_frame_get_label_widget.restype = vp
+            gtk.gtk_frame_get_label_widget.argtypes = [vp]
             glib.g_list_free.argtypes = [vp]
             gobject.g_type_check_instance_is_a.restype = b
             gobject.g_type_check_instance_is_a.argtypes = [vp, ctypes.c_size_t]
@@ -323,27 +328,91 @@ def label_target_is_inner(label, control) -> bool | None:
         return None
 
 
-def forget_labels(window) -> int:
-    """Take away the labels wxGTK gave `window` on its own. When a control
-    is made, wxGTK makes the label of the control before it (a static text,
-    a group box, a radio box) its label, which is right after a static text
-    but not after a radio box: Settings' first check box was read as
-    "Announcements, Announce when any listed session finishes a turn". The
-    control keeps its own name. Returns how many were removed."""
-    if not IS_LINUX:
-        return 0
+def _own_label(window):
+    """The GtkLabel that is `window`'s own label: a static text's widget, or
+    the frame label of a radio box or group box (each a GtkFrame). Or None."""
+    libs = _load()
+    widget = _widget(window) if libs else None
+    if widget is None:
+        return None
+    gtk, _atk, gobject, _glib = libs
+    if gobject.g_type_check_instance_is_a(widget, gtk.gtk_frame_get_type()):
+        inner = gtk.gtk_frame_get_label_widget(widget)
+        widget = ctypes.c_void_p(inner) if inner else None
+    if widget is not None and gobject.g_type_check_instance_is_a(
+            widget, gtk.gtk_label_get_type()):
+        return widget
+    return None
+
+
+# void (*)(GObject *, GParamSpec *, gpointer): a "notify::" handler.
+_NOTIFY_HANDLER = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+
+
+def _drop_mnemonic_widget(label, _pspec, _data):
+    # Setting it to none notifies again, which finds none and stops.
     try:
-        libs = _load()
-        widget = _widget(window) if libs else None
-        if widget is None:
-            return 0
-        gtk = libs[0]
-        found = _list_items(gtk.gtk_widget_list_mnemonic_labels(widget))
-        for label in found:
-            gtk.gtk_widget_remove_mnemonic_label(widget, ctypes.c_void_p(label))
-        return len(found)
+        gtk = _load()[0]
+        if gtk.gtk_label_get_mnemonic_widget(label):
+            gtk.gtk_label_set_mnemonic_widget(label, None)
+    except Exception:  # noqa: BLE001 - never break the window over a label
+        pass
+
+
+# One handler for every label, kept for the app's life: GTK holds it.
+_DROP_MNEMONIC_WIDGET = _NOTIFY_HANDLER(_drop_mnemonic_widget)
+
+
+def unlink_own_label(window) -> bool:
+    """Keep `window`'s own label (a radio box's or group box's, or a static
+    text) from labelling another control, now and for as long as it exists.
+    wxGTK makes such a label the label of the next control that takes focus
+    (wxWindowGTK::RealizeTabOrder), which is right for a static text but not
+    for a radio box: Settings' first check box was read as "Announcements,
+    Announce when any listed session finishes a turn". wxGTK does it again at
+    idle each time a control is enabled, added or removed, so undoing it once
+    didn't last: choosing a speech engine with a rate enables Speaking Rate,
+    and the check box had "Announcements" back (#793). So the label's
+    mnemonic widget is cleared each time it's set ("notify::mnemonic-widget").
+    The label's own access key, if any, then does nothing on Linux. True if
+    it applied. False, never an exception, off Linux or without a label."""
+    if not IS_LINUX:
+        return False
+    try:
+        label = _own_label(window)
+        if label is None:
+            return False
+        gtk, _atk, gobject, _glib = _load()
+        gobject.g_signal_connect_data(
+            label, b"notify::mnemonic-widget",
+            ctypes.cast(_DROP_MNEMONIC_WIDGET, ctypes.c_void_p), None, None, 0)
+        _drop_mnemonic_widget(label.value, None, None)
+        return True
     except Exception:  # noqa: BLE001
-        return 0
+        return False
+
+
+def labelled_by(window) -> list | None:
+    """The text of each label whose access key goes to `window`'s inner
+    widget (the one Orca reads; GTK's labelled-by), or None off Linux or
+    without a native widget. For tests."""
+    if not IS_LINUX:
+        return None
+    try:
+        target = _target(window)
+        if target is None:
+            return None
+        gtk, _atk, gobject, _glib = _load()
+        texts = []
+        for label in _list_items(gtk.gtk_widget_list_mnemonic_labels(target)):
+            label = ctypes.c_void_p(label)
+            text = (gtk.gtk_label_get_text(label)
+                    if gobject.g_type_check_instance_is_a(label, gtk.gtk_label_get_type())
+                    else None)
+            texts.append((text or b"").decode("utf-8", "replace"))
+        return texts
+    except Exception:  # noqa: BLE001
+        return None
 
 
 #: ATK's AtkLive values, the "notification" signal's politeness.

@@ -164,6 +164,13 @@ STEPS = [
     # Escape below cancels Settings, so nothing is kept either way.
     Step("settings, startup update check", ["alt+d"],
          expect=["Check for updates when The Chat Place starts", "check box"]),
+    # A speech engine with a rate enables Speaking Rate, and wxGTK then
+    # links labels to controls again: the first check box was read as
+    # "Announcements, Announce when..." (#793). Alt+A may toggle it too.
+    Step("settings, speech engine", ["alt+e"], expect=["Speech engine"]),
+    Step("settings, an engine with a rate", ["End"], expect=["speech-dispatcher"]),
+    Step("settings, the first check box again", ["alt+a"],
+         expect=["Announce when any listed session", "check box"], refuse=["Announcements"]),
     Step("settings closed", ["Escape"], expect=["Messages in Visual probe"]),
     # The lists' access keys from Your message land on the lists themselves,
     # on their selected rows, as Ctrl+1 and Ctrl+2 do, never on the scroll
