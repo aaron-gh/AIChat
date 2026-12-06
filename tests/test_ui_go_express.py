@@ -751,3 +751,71 @@ def test_with_the_focus_in_nothing_it_goes_to_express_and_keeps_the_place(frame,
     assert keys.given == ["chat_list"] and frame._express_open
     keys.go()
     assert frame._open.title == "Hub probe" and keys.given == ["reply_text"]
+
+
+@pytest.fixture
+def reported(monkeypatch):
+    """Linux's reports to Orca of the row the focus is on (#836): each as the
+    selected row's text."""
+    from thechatplace.ui import gtk_a11y
+    rows = []
+    monkeypatch.setattr(gtk_a11y, "IS_LINUX", True)
+    monkeypatch.setattr(gtk_a11y, "report_focused_row",
+                        lambda listbox, row: rows.append(listbox.GetString(row)))
+    return rows
+
+
+def test_linux_orca_is_told_the_row_the_rows_change_under(frame, env, keys, reported):
+    """Between a chat's messages and Express the focus stays in the one list,
+    so no focus event names the row it's on: Orca 46 read only the window's
+    title (#836). Each way, once the rows are in, Orca is told the row."""
+    open_chat(frame, env)
+    keys.on("chat_list")
+    row = next(i for i, m in enumerate(frame._visible_messages()) if "three files" in m.text)
+    frame.chat_list.SetSelection(row)
+    reported.clear()
+    keys.go()
+    assert pump(lambda: reported) and not keys.given
+    assert reported == [frame.chat_list.GetString(0)] and "Blocked one" in reported[0]
+    reported.clear()
+    keys.go()  # back on the message, once it has loaded
+    assert loaded(frame, "Hub probe") and pump(lambda: reported)
+    assert reported == ["Claude: Looked: three files."]
+    keys.go()
+    assert pump(lambda: len(reported) == 2)
+    row_of(frame, "Blocked one")
+    reported.clear()
+    keys.press(wx.WXK_RETURN)  # Enter opens it: on its newest message
+    assert loaded(frame, "Blocked one") and pump(lambda: reported)
+    assert reported == [frame.chat_list.GetString(frame.chat_list.GetSelection())]
+    assert "Which name?" in reported[0]
+
+
+def test_linux_a_focus_that_moved_or_isnt_in_the_list_reports_nothing(frame, env, keys,
+                                                                      reported):
+    """Going to the list from elsewhere is a focus change Orca reads itself;
+    the messages loading behind the reply box aren't where you are."""
+    open_chat(frame, env)
+    keys.on("reply_text")
+    reported.clear()
+    keys.go()
+    assert keys.given == ["chat_list"]
+    keys.go()
+    assert loaded(frame, "Hub probe")
+    pump(lambda: reported, timeout=0.3)
+    assert reported == [] and keys.window is frame.reply_text
+
+
+def test_off_linux_orca_is_never_told(frame, env, keys, monkeypatch):
+    from thechatplace.ui import gtk_a11y
+    if gtk_a11y.IS_LINUX:
+        pytest.skip("this is Linux")
+    told = []
+    monkeypatch.setattr(gtk_a11y, "report_focused_row", lambda *a: told.append(a))
+    open_chat(frame, env)
+    keys.on("chat_list")
+    keys.go()
+    keys.go()
+    assert loaded(frame, "Hub probe")
+    pump(lambda: told, timeout=0.3)
+    assert told == []

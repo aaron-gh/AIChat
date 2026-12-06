@@ -338,6 +338,7 @@ def test_off_linux_nothing_is_touched():
     assert gtk_a11y.focus_web_view(object()) is False
     assert gtk_a11y.focus_inside(object()) is False
     assert gtk_a11y.label_target_is_inner(object(), object()) is None
+    assert gtk_a11y.report_focused_row(object(), 0) is False
 
 
 # -- ATK itself (Linux) --------------------------------------------------------------------
@@ -448,6 +449,36 @@ def test_the_selected_row_gets_the_rest_of_its_message(app):
         listbox.SetSelection(1)
         refresh_list_item(listbox)
         assert gtk_a11y.get_row_description(listbox, 1) == "Step one."
+    finally:
+        frame.Destroy()
+
+
+@atk
+def test_the_row_the_focus_is_on_is_reported_as_gtk_reports_a_cursor_move(app):
+    """#836: Orca told the focus is on a row through the list's
+    active-descendant-changed, with that row's own cell, as GTK does when
+    the cursor moves."""
+    import ctypes
+    import wx
+    frame = wx.Frame(None)
+    try:
+        listbox = wx.ListBox(frame, choices=["Visual probe, working", "Garden, idle"])
+        listbox.SetSelection(1)
+        _gtk, atk, gobject, _glib = gtk_a11y._load()
+        table = gtk_a11y._accessible(listbox)
+        cells = []
+        handler = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            lambda _table, cell, _data: cells.append(
+                atk.atk_object_get_name(ctypes.c_void_p(cell)) if cell else None))
+        connection = gobject.g_signal_connect_data(
+            table, b"active-descendant-changed", ctypes.cast(handler, ctypes.c_void_p),
+            None, None, 0)
+        try:
+            assert gtk_a11y.report_focused_row(listbox, 1) is True
+            assert gtk_a11y.report_focused_row(listbox, -1) is False  # nothing selected
+        finally:
+            gobject.g_signal_handler_disconnect(table, ctypes.c_ulong(connection))
+        assert cells == [b"Garden, idle"]
     finally:
         frame.Destroy()
 

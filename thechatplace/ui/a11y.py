@@ -623,6 +623,21 @@ def refresh_list_item(listbox: wx.ListBox) -> None:
     gtk_a11y.set_row_description(listbox, index, rest)
 
 
+def report_focused_row(listbox: wx.ListBox) -> None:
+    """Linux (#836): tell Orca which row of ``listbox`` is selected, once the
+    event being handled has finished, if the focus is still in the list. For
+    rows replaced while the list kept the focus, which no focus event reports
+    (see ``gtk_a11y.report_focused_row``). Nothing elsewhere: what's wrong
+    is GTK's report, and NVDA reads the new row by itself (#825)."""
+    if not gtk_a11y.IS_LINUX:
+        return
+
+    def report():
+        if listbox and wx.Window.FindFocus() is listbox:
+            gtk_a11y.report_focused_row(listbox, listbox.GetSelection())
+    wx.CallAfter(report)
+
+
 def set_voiceover_menu(listbox: wx.ListBox, open_menu) -> None:
     """Open `listbox`'s context menu with VoiceOver's VO+Shift+M, which wx
     doesn't connect to EVT_CONTEXT_MENU on a Mac. ``open_menu()`` is called

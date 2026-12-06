@@ -408,6 +408,36 @@ def set_row_description(listbox, row: int, text: str) -> bool:
         return False
 
 
+def report_focused_row(listbox, row: int) -> bool:
+    """Tell Orca the focus is on row `row` of `listbox` (#836), as GTK does
+    when the list's cursor moves: ATK's "active-descendant-changed" on the
+    list, with the row's cell. For rows replaced under a list that keeps the
+    focus (Express's rows in place of a chat's messages, and back), GTK's own
+    report names a cell that has gone by the time Orca asks about it, and
+    Orca 46 then says nothing about the row. Orca takes a report of the row
+    it's already on as no change, so nothing is read twice. True if sent."""
+    if not IS_LINUX or row < 0:
+        return False
+    try:
+        accessible = _accessible(listbox)
+        if accessible is None:
+            return False
+        _gtk, atk, gobject, _glib = _load()
+        if not gobject.g_type_check_instance_is_a(accessible, atk.atk_table_get_type()):
+            return False
+        cell = atk.atk_table_ref_at(accessible, row, 0)
+        if not cell:
+            return False
+        cell = ctypes.c_void_p(cell)
+        try:
+            gobject.g_signal_emit_by_name(accessible, b"active-descendant-changed", cell)
+        finally:
+            gobject.g_object_unref(cell)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def get_row_description(listbox, row: int) -> str | None:
     """Row `row`'s description, for tests."""
     if not IS_LINUX:
