@@ -110,6 +110,7 @@ from ..updater import (AVAILABLE, FAILED, CheckResult, UpdateService, installed_
 from . import gtk_a11y, mac_a11y
 from .sizes import dialog_size, dip
 from .typing_box import TypingBox
+from .double_click import bind_double_click
 from .a11y import (announce_list_emptied, refresh_list_item, set_accessible_name,
                    set_empty_list_text, set_list_description, set_list_items_accessible,
                    set_row_text, set_voiceover_menu)
@@ -902,7 +903,7 @@ class MainFrame(CodexChats, RelayChats, RewindChats, AgentChats, SessionToolsHos
         # Read as "No sessions", not "unknown", when nothing is listed (#621).
         set_empty_list_text(self.session_list, "No sessions")
         left.Add(self.session_list, 1, wx.EXPAND | wx.ALL, 8)
-        self.session_list.Bind(wx.EVT_LISTBOX_DCLICK, self.on_open_session)
+        bind_double_click(self.session_list, self.on_open_session)
         self.session_list.Bind(wx.EVT_SET_FOCUS, self._express_session_list_focused)
         self.session_list.Bind(wx.EVT_CONTEXT_MENU, self._on_session_menu)
         set_voiceover_menu(self.session_list, self._on_session_menu)
@@ -932,7 +933,7 @@ class MainFrame(CodexChats, RelayChats, RewindChats, AgentChats, SessionToolsHos
         vsizer.Add(self.chat_list, 2, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         self.chat_list.Bind(wx.EVT_CONTEXT_MENU, self._on_message_menu)
         set_voiceover_menu(self.chat_list, self._on_message_menu)
-        self.chat_list.Bind(wx.EVT_LISTBOX_DCLICK, self._express_activated)
+        bind_double_click(self.chat_list, lambda e: self.on_read_message())
         # The list's name says the chat's state; a change waits while you're
         # in the list (_update_messages_label) and is made on leaving it.
         self._pending_messages_label: Optional[str] = None

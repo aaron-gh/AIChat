@@ -515,6 +515,15 @@ def _until_active(wx, frame, seconds=3.0):
         wx.Yield()
 
 
+def _pump(wx, done, seconds=1.0):
+    """Run wx's events until ``done()`` or for ``seconds``."""
+    import time
+    end = time.time() + seconds
+    while time.time() < end and not done():
+        wx.Yield()
+        time.sleep(0.02)
+
+
 @atk
 def test_a_tap_of_alt_is_seen_past_wxs_own_key_handling(app):
     """wxGTK's handler on the window stops its key-press-event, so the keys
@@ -596,3 +605,64 @@ def test_no_event_being_handled_is_no_activation():
     pytest.importorskip("wx")
     from thechatplace.ui import gtk_a11y
     assert gtk_a11y.activated_by() is None
+
+
+@atk
+def test_enter_in_a_list_goes_to_the_key_handlers_before_gtks_double_click(app):
+    """wxGTK's list took Enter, with anything held, as a double-click before
+    any key handler, and pressed the default button after it: Enter in Shown
+    columns removed the column and pressed OK (#819), Alt+Enter in the
+    messages read the message (#827). Now the window's hook has it first; if
+    it takes it, that's all, and if not, GTK presses the default button, as
+    Windows does, without the double-click. Space isn't one either."""
+    import wx
+    from thechatplace.ui.double_click import bind_double_click
+    dialog = wx.Dialog(None, title="Enter in a list")
+    try:
+        listbox = wx.ListBox(dialog, choices=["One", "Two"])
+        button = wx.Button(dialog, label="Default")
+        button.SetDefault()
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        sizer.Add(listbox, 1, wx.EXPAND)
+        sizer.Add(button)
+        dialog.SetSizer(sizer)
+        did, takes = [], []
+        button.Bind(wx.EVT_BUTTON, lambda event: did.append("default"))
+        bind_double_click(listbox, lambda event: did.append("double-click"))
+
+        def hook(event):
+            if event.GetKeyCode() == wx.WXK_RETURN:
+                did.append(("hook", event.AltDown()))
+                if takes:
+                    return
+            event.Skip()
+        dialog.Bind(wx.EVT_CHAR_HOOK, hook)
+        listbox.SetSelection(0)
+        dialog.Show()
+        listbox.SetFocus()
+        _until_active(wx, dialog)
+        enter, space = 0xFF0D, 0x20
+        _send_key(wx, dialog, enter, 0, 8)
+        _send_key(wx, dialog, enter, 0, 9)
+        # GTK clicks an activated button a moment later (its pressed look).
+        _pump(wx, lambda: "default" in did)
+        assert did == [("hook", False), "default"]
+        did.clear()
+        takes.append(True)
+        # Alt let go after Alt+Enter isn't a tap of Alt, though the Enter
+        # stopped where the Alt tap's snooper may never see it.
+        taps = []
+        assert gtk_a11y.watch_alt_tap(dialog, lambda: taps.append(1))
+        _send_key(wx, dialog, 0xFFE9, 0, 8)
+        _send_key(wx, dialog, enter, 0x8, 8)
+        _send_key(wx, dialog, enter, 0x8, 9)
+        _send_key(wx, dialog, 0xFFE9, 0x8, 9)
+        _pump(wx, lambda: "default" in did)
+        assert did == [("hook", True)] and taps == []
+        did.clear()
+        _send_key(wx, dialog, space, 0, 8)
+        _send_key(wx, dialog, space, 0, 9)
+        _pump(wx, lambda: did)
+        assert did == []
+    finally:
+        dialog.Destroy()

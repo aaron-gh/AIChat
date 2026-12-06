@@ -22,6 +22,7 @@ from ..keymap import KeyMap, customizable, normalize, spoken
 from . import gtk_a11y, mac_a11y
 from .a11y import set_accessible_name, set_list_items_accessible
 from .dialogs import _fit_width, press_focused_button_on_a_mac
+from .double_click import bind_double_click
 from .sizes import dialog_size, dip
 
 #: Keys by wx code, other than letters, digits, marks and F keys.
@@ -256,7 +257,7 @@ class KeyboardShortcutsDialog(wx.Dialog):
         self.reset_btn.Bind(wx.EVT_BUTTON, lambda e: self.on_reset())
         self.reset_all_btn.Bind(wx.EVT_BUTTON, lambda e: self.on_reset_all())
         self.filter.Bind(wx.EVT_TEXT, lambda e: self._fill(self._selected_id()))
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.on_change())
+        bind_double_click(self.list, lambda e: self.on_change())
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         set_list_items_accessible(self.list, self._list_name, lambda index: None)
         self._fill(None)

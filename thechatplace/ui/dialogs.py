@@ -28,6 +28,7 @@ from ..ui_text import (CODEX_DEFAULT, choose_access_key, codex_effort_label, key
 from . import gtk_a11y, mac_a11y
 from .sizes import SCREEN_MARGIN, dialog_size, dip, dip_width, screen_area
 from .typing_box import TypingBox
+from .double_click import bind_double_click
 from .a11y import (refresh_list_item, set_accessible_name, set_list_description,
                    set_list_items_accessible, set_row_text)
 from .notify import SETTING_LABEL as NOTIFY_SETTING_LABEL, SETTING_NAME as NOTIFY_SETTING_NAME
@@ -1526,7 +1527,7 @@ class GitHubRepoDialog(wx.Dialog):
         self.search.Bind(wx.EVT_TEXT, lambda e: self._filter())
         self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.choose())
         self.search.Bind(wx.EVT_KEY_DOWN, self._on_search_key)
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.choose())
+        bind_double_click(self.list, lambda e: self.choose())
         self.use_btn.Bind(wx.EVT_BUTTON, lambda e: self.choose())
         self.Bind(wx.EVT_BUTTON, self._on_cancel, id=wx.ID_CANCEL)
         self.Bind(wx.EVT_CLOSE, lambda e: self._on_cancel(None))
@@ -4089,7 +4090,7 @@ class CommandPickerDialog(wx.Dialog):
         self.search.Bind(wx.EVT_TEXT, lambda e: self._filter())
         self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self._choose())
         self.search.Bind(wx.EVT_KEY_DOWN, self._on_search_key)
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self._choose())
+        bind_double_click(self.list, lambda e: self._choose())
         insert.Bind(wx.EVT_BUTTON, lambda e: self._choose())
         self._filter()
         wx.CallAfter(self.search.SetFocus)
@@ -4367,7 +4368,7 @@ class AboutYouDialog(wx.Dialog):
         self.kinds.Bind(wx.EVT_LISTBOX, lambda e: self._fill_items())
         self.kinds.Bind(wx.EVT_KEY_DOWN, self._on_kinds_key)
         self.items.Bind(wx.EVT_LISTBOX, lambda e: self._show())
-        self.items.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.text.SetFocus())
+        bind_double_click(self.items, lambda e: self.text.SetFocus())
         self.items.Bind(wx.EVT_KEY_DOWN, self._on_items_key)
         self.edit_btn.Bind(wx.EVT_BUTTON, lambda e: self.edit_selected())
         self.show_btn.Bind(wx.EVT_BUTTON, lambda e: self.show_selected())
@@ -4596,8 +4597,8 @@ class SessionColumnsDialog(wx.Dialog):
         self.top_btn.Bind(wx.EVT_BUTTON, lambda e: self.move_to_end(top=True))
         self.bottom_btn.Bind(wx.EVT_BUTTON, lambda e: self.move_to_end(top=False))
         self.reset_btn.Bind(wx.EVT_BUTTON, lambda e: self.reset())
-        self.available.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.add())
-        self.shown.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.remove())
+        bind_double_click(self.available, lambda e: self.add())
+        bind_double_click(self.shown, lambda e: self.remove())
         self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
         self._fill(shown_index=0, available_index=0)
         wx.CallAfter(self.shown.SetFocus)
@@ -5001,7 +5002,7 @@ class RelayDialog(wx.Dialog):
         self.SetSizer(sizer)
         self.SetEscapeId(wx.ID_CANCEL)
         send.Bind(wx.EVT_BUTTON, lambda e: self._send())
-        self.targets.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self._send())
+        bind_double_click(self.targets, lambda e: self._send())
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         wx.CallAfter(self.targets.SetFocus)
 
@@ -5460,7 +5461,7 @@ class PromptsDialog(wx.Dialog):
         self.up_btn.Bind(wx.EVT_BUTTON, lambda e: self.on_move(-1))
         self.down_btn.Bind(wx.EVT_BUTTON, lambda e: self.on_move(1))
         self.list.Bind(wx.EVT_LISTBOX, lambda e: self._show())
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.on_use())
+        bind_double_click(self.list, lambda e: self.on_use())
         self.list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
         set_list_items_accessible(self.list, self._list_name, lambda index: None)
@@ -5684,7 +5685,7 @@ class ListsPage(wx.Panel):
         self.filter.Bind(wx.EVT_TEXT_ENTER, lambda e: self.activate())
         self.filter.Bind(wx.EVT_KEY_DOWN, self._on_filter_key)
         self.list.Bind(wx.EVT_LISTBOX, lambda e: self.show_selected())
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.activate())
+        bind_double_click(self.list, lambda e: self.activate())
         self.list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
         self.list.Bind(wx.EVT_CHAR, self._on_list_char)
 
@@ -5924,7 +5925,7 @@ class ListsDialog(wx.Dialog):
         self.scope_choice.Bind(wx.EVT_CHOICE, lambda e: self.set_scope(
             lists.SCOPES[self.scope_choice.GetSelection()][0]))
         self.kinds.Bind(wx.EVT_LISTBOX, lambda e: self._show_kind(self.kinds.GetSelection()))
-        self.kinds.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.current().list.SetFocus())
+        bind_double_click(self.kinds, lambda e: self.current().list.SetFocus())
         self.kinds.Bind(wx.EVT_KEY_DOWN, self._on_kinds_key)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
         # Only the controls take focus, never the panels around them (with
@@ -6082,7 +6083,7 @@ class FindResultsDialog(wx.Dialog):
         self.SetSizer(sizer)
         self.SetEscapeId(wx.ID_CANCEL)
         self.go_btn.Bind(wx.EVT_BUTTON, lambda e: self.go())
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.go())
+        bind_double_click(self.list, lambda e: self.go())
         self.list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
         if self._matches:
             self.list.SetSelection(0)
@@ -6309,7 +6310,7 @@ class ChatChooserDialog(wx.Dialog):
         # platform (GTK would otherwise take it as activating the row, which
         # would switch it). A double-click switches the row too.
         self.Bind(wx.EVT_CHAR_HOOK, self._on_list_key)
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.toggle(self.list.GetSelection()))
+        bind_double_click(self.list, lambda e: self.toggle(self.list.GetSelection()))
         if self._rows:
             self.list.SetSelection(0)
         sizer.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
