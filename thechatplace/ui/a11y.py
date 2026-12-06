@@ -37,6 +37,25 @@ def set_row_text(listbox, row: int, text: str) -> None:
         listbox.Thaw()
 
 
+def rewrite_rows(listbox, old_keys, new_keys, lines) -> None:
+    """``listbox``, whose rows are ``old_keys``, made to show ``lines``, the
+    rows of ``new_keys``, keeping every row whose key stays in the same order
+    and inserting and deleting only the rest. Orca 46 takes a new accessible
+    object for a dead one now and then, and says nothing about it, and only
+    rows thrown away make dead ones (#606). The caller selects."""
+    import difflib
+    ops = difflib.SequenceMatcher(None, old_keys, new_keys, autojunk=False).get_opcodes()
+    for tag, i1, i2, j1, j2 in reversed(ops):  # from the end, so i1 and i2 still hold
+        if tag in ("delete", "replace"):
+            for row in range(i2 - 1, i1 - 1, -1):
+                listbox.Delete(row)
+        if tag in ("insert", "replace"):
+            listbox.Insert(lines[j1:j2], i1)
+    for row, line in enumerate(lines):
+        if listbox.GetString(row) != line:
+            set_row_text(listbox, row, line)
+
+
 def delete_rows(listbox, rows) -> None:
     """``rows`` taken out of ``listbox``, with Windows' caret kept on the
     selected row, so there's no focus change and a screen reader doesn't read

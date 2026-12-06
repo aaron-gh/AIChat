@@ -596,3 +596,43 @@ def test_no_event_being_handled_is_no_activation():
     pytest.importorskip("wx")
     from thechatplace.ui import gtk_a11y
     assert gtk_a11y.activated_by() is None
+
+
+# -- the session list's rows replaced only where they change (#606) ---------------------
+
+class _Rows:
+    """A list box's rows, and what was done to them."""
+
+    def __init__(self, rows):
+        self.rows, self.done = list(rows), []
+
+    def Delete(self, row):
+        self.done.append(("delete", self.rows.pop(row)))
+
+    def Insert(self, lines, row):
+        self.done.append(("insert", list(lines)))
+        self.rows[row:row] = lines
+
+    def GetString(self, row):
+        return self.rows[row]
+
+    def SetString(self, row, text):
+        self.done.append(("set", text))
+        self.rows[row] = text
+
+    def GetSelection(self):
+        return -1
+
+
+def test_only_the_rows_that_move_come_or_go_are_replaced():
+    from thechatplace.ui.a11y import rewrite_rows
+    box = _Rows(["a", "b", "c", "d"])
+    # Express's row comes first, c goes, and b's text changes: a and d stay.
+    rewrite_rows(box, ["a", "b", "c", "d"], ["x", "a", "b", "d"], ["X", "a", "B", "d"])
+    assert box.rows == ["X", "a", "B", "d"]
+    assert sorted(box.done) == [("delete", "c"), ("insert", ["X"]), ("set", "B")]
+    # Sorted again: the longest run in the same order stays.
+    box.done.clear()
+    rewrite_rows(box, ["x", "a", "b", "d"], ["a", "b", "d", "x"], ["a", "B", "d", "X"])
+    assert box.rows == ["a", "B", "d", "X"]
+    assert sorted(box.done) == [("delete", "X"), ("insert", ["X"])]
