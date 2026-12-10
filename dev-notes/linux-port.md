@@ -51,6 +51,35 @@ Orca 48 and 49 don't say a list's name when focus lands on one of its rows:
 `SpeechGenerator._generate_table_cell` computes the ancestors and then overwrites them (`result =`
 where it meant `result +=`). Orca 50 has it fixed. Where Am I reads the name either way.
 
+## Checked lists (#873)
+
+Filter Sessions' lists are wx's `CheckListBox`, which wxGTK makes a `GtkTreeView` with two
+columns: a check box column and a name column. Measured with Orca 46.1 (Ubuntu 24.04, CI's) and
+read from Orca 50.3's source:
+
+- **Space ticked nothing after another dialog had been open.** wx's `SetSelection` selects a row
+  but doesn't set the tree view's cursor, and GTK applies Space to the cursor's row in the
+  cursor's column. Opened first, the list got a cursor when it took the focus; opened after any
+  other dialog (Message List Columns, Settings, Retry), it had none, and Space did nothing. So the
+  list's cursor is set with its selection (`put_cursor_on`).
+- **Tab read "check box checked" with no name.** Orca reads the cell it's on, and the whole row
+  only when the row number has changed. Orca 46 compares row numbers across lists, so Tab from row
+  1 of one list to row 1 of the next read the check box cell alone; Orca 50 never reads the whole
+  row on Tab. Naming the check box cell would make an arrow key, which reads the whole row, say the
+  name twice. So the check box and the name go in one column
+  (`check_box_and_name_in_one_column`), as GTK's own checked lists have them: one cell with two
+  children, which Orca reads as "Claude. check box checked." every time. It's done straight after
+  the list is made; a row's accessible made before keeps the old shape. The model is wx's, so
+  `Check`, `IsChecked` and the item text work as before, and a click on the box still ticks it.
+- **The new state is announced.** GTK now reports a tick on the check box inside the cell. Orca
+  46 reads a checked change only from the object it's on (the cell), and Orca 50 only from it or
+  from a list item or tree item it's in. A state change sent from the cell doesn't help either:
+  Orca 46 drops one that matches what the cell said when focused (never checked), and Orca 50
+  compares it with the cell's own state, which never has "checked". So the dialog announces
+  "Checked" or "Not checked" (an ATK notification from the dialog, as `announce` sends).
+
+The Mac's `CheckListBox` is unchanged and hasn't been checked with VoiceOver.
+
 ## Speech (orca.py)
 
 Orca has no API like NVDA's controller client before 49. What there is:
