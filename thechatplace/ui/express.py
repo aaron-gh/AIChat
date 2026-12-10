@@ -35,7 +35,8 @@ from ..sessions import (EXPRESS_FIELD_IDS, EXPRESS_FIELDS, DEFAULT_EXPRESS_FIELD
                         field_short_name, in_view)
 from ..transcript import ASSISTANT, ChatMessage
 from . import gtk_a11y, mac_a11y
-from .a11y import delete_rows, refresh_list_item, select_row, set_accessible_name, set_row_text
+from .a11y import (delete_rows, refresh_list_item, report_focused_row, select_row,
+                   set_accessible_name, set_row_text)
 from .dialogs import ContinueHereQuestionDialog, ExpressReplyDialog, SessionColumnsDialog
 
 #: Not a chat's open generation (they count up from 0): a chat Express got
@@ -191,9 +192,13 @@ class ExpressView:
         you were on would drop the focus on something else on the way, and
         moving the session list's row with you on it would read that row
         first. From a chat's messages the focus is there already; setting it
-        again can be read twice (#468)."""
+        again can be read twice (#468). There no focus event says which row
+        it's on now, so on Linux Orca is told, or it reads only the window's
+        title (#836)."""
         if wx.Window.FindFocus() is not self.chat_list:
             self.chat_list.SetFocus()
+        else:
+            report_focused_row(self.chat_list)
         self._express_select_row(EXPRESS_KEY)
         self._update_status_session()
         self._update_status_context()

@@ -722,9 +722,10 @@ STEPS = [
     # and the reply box. What's typed after each way back is what proves it:
     # an arrow reads the row above or below, and letters go in the box.
     # Between a chat's messages and Express the focus stays in the one list,
-    # whose rows all change: Orca 46 says the window's new title but not the
-    # row (nor, opening a chat from Express with Enter, the message), so there
-    # the next key's row is what shows you're in the right place (#825).
+    # whose rows all change: GTK's report of the row named one already gone,
+    # and Orca 46 said only the window's new title. The app tells Orca the
+    # row once the rows are in (#836): Express's first chat, the message you
+    # were on, and, opening a chat from Express with Enter, its newest.
     Step("Down, a chat's row", ["Down"], expect=["A session whose title goes on"]),
     Step("Ctrl+4, Express from the session list", ["ctrl+4"],
          expect=["Messages in Express", "active"], refuse=["No session loaded"]),
@@ -733,12 +734,14 @@ STEPS = [
     Step("Up, the Express row above it", ["Up"], expect=["Express", "chats"]),
     Step("Ctrl+4, Express again", ["ctrl+4"], expect=["Messages in Express"]),
     Step("End, the app's own chat", ["End"], expect=["Visual probe"]),
-    Step("Enter opens it", ["Return"], expect=["Visual probe — The Chat Place"],
+    Step("Enter opens it", ["Return"], expect=["Visual probe — The Chat Place",
+                                             "flush and close before signalling"],
          expect_dbus=["Loaded Visual probe"]),
     # From the first message Up has nothing to read: it was on the newest.
     Step("Up, the message above the newest", ["Up"],
          expect=["Make the uploader flush before it signals"]),
-    Step("Ctrl+4, Express from a message", ["ctrl+4"], expect=["Express — The Chat Place"],
+    Step("Ctrl+4, Express from a message", ["ctrl+4"],
+         expect=["Express — The Chat Place", "Fix the flaky upload test"],
          refuse=["No session loaded", "Loading"]),
     Step("Down, Express's second chat", ["Down"], expect=["Visual probe", "active"]),
     # GTK's list turns every Enter, and Space, into a double-click. Space does
@@ -751,16 +754,19 @@ STEPS = [
     Step("Alt+Enter, its properties", ["alt+Return"], expect=["Properties"],
          refuse=["Loaded Visual probe", "Latest reply"]),
     Step("properties closed, back in Express", ["Escape"], expect=["Express — The Chat Place"]),
-    Step("Ctrl+4, back on that message", ["ctrl+4"], expect=["Visual probe — The Chat Place"],
+    Step("Ctrl+4, back on that message", ["ctrl+4"],
+         expect=["Visual probe — The Chat Place", "Make the uploader flush before it signals"],
          expect_dbus=["Loaded Visual probe"]),
     Step("Down, the message after it", ["Down"], expect=["What changed"]),
     # Held, its repeats don't flip to and fro: one way, so Express is where it
     # ends, then back. A letter held in the reply box shows that keys held
     # this way do repeat here.
-    Step("Ctrl+4 held, Express once", ["hold:ctrl+4"], expect=["Express — The Chat Place"],
+    Step("Ctrl+4 held, Express once", ["hold:ctrl+4"],
+         expect=["Express — The Chat Place", "Fix the flaky upload test"],
          refuse=["Loaded Visual probe", "Visual probe — The Chat Place"]),
     Step("Down, Express's second chat again", ["Down"], expect=["Visual probe", "active"]),
-    Step("Ctrl+4 held, back once", ["hold:ctrl+4"], expect=["Visual probe — The Chat Place"],
+    Step("Ctrl+4 held, back once", ["hold:ctrl+4"],
+         expect=["Visual probe — The Chat Place", "flush and close before signalling"],
          expect_dbus=["Loaded Visual probe"], refuse=["Express — The Chat Place"]),
     Step("Up, the message above", ["Up"], expect=["Make the uploader flush before it signals"]),
     Step("Ctrl+3, the reply box", ["ctrl+3"], expect=["Your message"]),

@@ -115,9 +115,9 @@ from . import gtk_a11y, mac_a11y
 from .sizes import dialog_size, dip
 from .typing_box import TypingBox
 from .double_click import bind_double_click
-from .a11y import (announce_list_emptied, refresh_list_item, set_accessible_name,
-                   set_empty_list_text, set_list_description, set_list_items_accessible,
-                   set_row_text, set_voiceover_menu)
+from .a11y import (announce_list_emptied, refresh_list_item, report_focused_row,
+                   set_accessible_name, set_empty_list_text, set_list_description,
+                   set_list_items_accessible, set_row_text, set_voiceover_menu)
 from .notify import Notifier
 from .statusbar import StatusParts
 from .codex_chats import CodexChats
@@ -3067,6 +3067,7 @@ class MainFrame(CodexChats, RelayChats, RewindChats, AgentChats, SessionToolsHos
                 self._message_rows.clear()
                 self.chat_list.SetSelection(0)
                 self._chat_loaded = True
+                report_focused_row(self.chat_list)  # Linux: see below (#836)
             return
         first_load = not self._chat_loaded
         self._message_rows.known.update(words or {})
@@ -3116,6 +3117,12 @@ class MainFrame(CodexChats, RelayChats, RewindChats, AgentChats, SessionToolsHos
                 self._announce_load = False
                 self._select_match(target, loaded=True)
                 return
+            # Linux (#836): the messages replaced "Loading messages…" in the
+            # list, and if the focus was there already (the chat opened from
+            # Express, or Go to Express back to a message), no focus event
+            # says which row it's on now. Before "Loaded", which then waits
+            # for the row rather than being cut off by it.
+            report_focused_row(self.chat_list)
             note = f" Couldn't read {unreadable} lines." if unreadable else ""
             count = sum(1 for m in self._visible_messages() if m.kind not in TAIL_KINDS)
             if self._announce_load:
