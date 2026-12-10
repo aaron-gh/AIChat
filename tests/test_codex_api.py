@@ -647,12 +647,24 @@ def test_retry_does_not_send_an_interrupt(connect, tmp_path, monkeypatch):
     assert not interrupted and conn.ledger.totals().held > 0
 
 
+def send_usage(tmp_path, turn='turn-1', connection=0):
+    """Let the 'usage-when-told' fake send ``turn``'s usage now. The fixture
+    starts connection n's fake in tmp_path/home-n."""
+    (tmp_path / f'home-{connection}' / f'SEND_USAGE-{turn}').touch()
+
+
 def test_usage_after_completion_grace_is_settled(connect, tmp_path):
-    conn, events = connect('late-usage')
+    # The usage is sent only after the grace has ended with the allowance
+    # held. With a timed fake, a slow runner could take in the usage within
+    # the grace (one finish, nothing held) or look only after it had come
+    # (#817): both right for the ledger, neither this test's case.
+    conn, events = connect('usage-when-told')
     proof = CodexOwnedThreads(conn).start(str(tmp_path), 'Late usage', model='gpt-5-nano')
     CodexTurnExecutor(conn).start(proof, 'Hello')
     wait(lambda: any(e.kind == 'finished' for e in events))
     assert conn.ledger.totals().held > 0
+    assert conn.ledger.totals().spent == 0
+    send_usage(tmp_path)
     wait(lambda: len([e for e in events if e.kind == 'finished']) == 2)
     assert conn.ledger.totals().spent == pytest.approx(.000061)
     assert conn.ledger.totals().held == 0
@@ -862,7 +874,7 @@ def test_overlap_correction_is_attributed_to_original_settlement_day(tmp_path, d
     assert not totals.problem
 
 
-@pytest.mark.parametrize('scenario', ['normal', 'duplicate', 'hang', 'missing', 'late-usage'])
+@pytest.mark.parametrize('scenario', ['normal', 'duplicate', 'hang', 'missing', 'usage-when-told'])
 def test_unpriced_tokens_persist_and_allowance_stays_held(connect, tmp_path, scenario):
     conn, events = connect(scenario)
     proof = CodexOwnedThreads(conn).start(str(tmp_path), 'Unknown price', model='future-model')
@@ -876,7 +888,8 @@ def test_unpriced_tokens_persist_and_allowance_stays_held(connect, tmp_path, sce
     report = next(e.data for e in events if e.kind == 'finished')
     assert report['unpriced'] and report['cost_usd'] is None
     assert not report['cost_complete'] and not report['cost_upper_bound']
-    if scenario == 'late-usage':
+    if scenario == 'usage-when-told':
+        send_usage(tmp_path)
         wait(lambda: len([e for e in events if e.kind == 'finished']) == 2)
     totals = spend_ledger.SpendLedger(conn.ledger.folder).totals()
     assert totals.spent == 0 and totals.held == totals.unpriced_allowance == 2
