@@ -221,3 +221,46 @@ def test_orca_reads_each_list_by_its_name(dialog):
     from thechatplace.ui import gtk_a11y
     for category in sf.CATEGORIES:
         assert gtk_a11y.get_label(dialog.lists[category.id].control) == category.name
+
+
+@atk
+def test_orca_reads_a_rows_name_and_check_box_as_one_cell(dialog):
+    """Orca reads the cell it's on, and the whole row only when the row has
+    changed, which Tab from one list to the next doesn't count as (#873).
+    So each row is one cell with its check box and name in it."""
+    from thechatplace.ui import gtk_a11y
+    for checked in dialog.lists.values():
+        assert checked._one_column
+        assert gtk_a11y.row_cell_children(checked.control, 0) == 2
+        # The model is wx's still.
+        assert checked.control.GetString(0) == checked.items[0].name
+
+
+@atk
+def test_space_ticks_and_clears_the_row_and_orca_hears_it(dialog, monkeypatch):
+    """GTK applies Space to the cursor's row, and after another dialog had
+    been open the list had no cursor, so Space did nothing (#873). The new
+    state is announced: GTK reports it on the check box inside the cell,
+    which Orca, on the cell, doesn't read."""
+    from thechatplace.ui import gtk_a11y
+    said = []
+    monkeypatch.setattr(gtk_a11y, "announce",
+                        lambda window, text, interrupt=True: said.append((window, text)))
+    ai = dialog.lists[sf.AI]
+    assert gtk_a11y.cursor_of(ai.control) == (0, True)
+    dialog.Show()
+    ai.control.SetFocus()
+    for _ in range(20):
+        wx.Yield()
+    assert ai.is_checked(0)
+    for checked_after in (False, True):
+        assert gtk_a11y.send_key(dialog, 0x20)
+        assert gtk_a11y.send_key(dialog, 0x20, release=True)
+        for _ in range(10):
+            wx.Yield()
+        assert ai.is_checked(0) is checked_after
+    assert said == [(dialog, "Not checked"), (dialog, "Checked")]
+    assert dialog.count.GetValue() == "Shows 3 of 4 chats."
+    # A check set in code (Reset) isn't announced.
+    dialog.reset()
+    assert len(said) == 2

@@ -430,6 +430,185 @@ def get_row_description(listbox, row: int) -> str | None:
         return None
 
 
+#: GTK_TREE_VIEW_COLUMN_AUTOSIZE: the column as wide as its widest row.
+_COLUMN_AUTOSIZE = 1
+
+
+def _declare_tree_calls(gtk, atk, gobject) -> None:
+    """The tree view, cell layout and ATK state calls the checked list's
+    functions below make. Declared once, on first use."""
+    vp, i, b = ctypes.c_void_p, ctypes.c_int, ctypes.c_bool
+    gtk.gtk_tree_view_get_column.restype = vp
+    gtk.gtk_tree_view_get_column.argtypes = [vp, i]
+    gtk.gtk_tree_view_get_n_columns.restype = ctypes.c_uint
+    gtk.gtk_tree_view_get_n_columns.argtypes = [vp]
+    gtk.gtk_tree_view_remove_column.argtypes = [vp, vp]
+    gtk.gtk_cell_layout_get_cells.restype = vp
+    gtk.gtk_cell_layout_get_cells.argtypes = [vp]
+    gtk.gtk_cell_layout_pack_start.argtypes = [vp, vp, b]
+    gtk.gtk_cell_layout_clear.argtypes = [vp]
+    gtk.gtk_cell_layout_add_attribute.argtypes = [vp, vp, ctypes.c_char_p, i]
+    gtk.gtk_tree_view_column_set_sizing.argtypes = [vp, i]
+    gtk.gtk_tree_view_column_set_expand.argtypes = [vp, b]
+    gtk.gtk_tree_path_new_from_string.restype = vp
+    gtk.gtk_tree_path_new_from_string.argtypes = [ctypes.c_char_p]
+    gtk.gtk_tree_path_free.argtypes = [vp]
+    gtk.gtk_tree_view_set_cursor.argtypes = [vp, vp, vp, b]
+    gtk.gtk_tree_view_get_cursor.argtypes = [vp, ctypes.POINTER(vp), ctypes.POINTER(vp)]
+    gtk.gtk_tree_path_get_indices.restype = ctypes.POINTER(i)
+    gtk.gtk_tree_path_get_indices.argtypes = [vp]
+    gtk.gtk_tree_view_get_type.restype = ctypes.c_size_t
+    gobject.g_object_ref.restype = vp
+    gobject.g_object_ref.argtypes = [vp]
+    atk.atk_object_get_n_accessible_children.restype = i
+    atk.atk_object_get_n_accessible_children.argtypes = [vp]
+
+
+_tree_calls_declared = False
+
+
+def _tree_view(listbox):
+    """`listbox`'s GtkTreeView and the libraries, or (None, None)."""
+    global _tree_calls_declared
+    libs = _load()
+    view = _target(listbox) if libs else None
+    if view is None:
+        return None, None
+    gtk, atk, gobject, _glib = libs
+    if not _tree_calls_declared:
+        _declare_tree_calls(gtk, atk, gobject)
+        _tree_calls_declared = True
+    if not gobject.g_type_check_instance_is_a(view, gtk.gtk_tree_view_get_type()):
+        return None, None
+    return view, libs
+
+
+def check_box_and_name_in_one_column(checklist) -> bool:
+    """Put the check box and the item's name of each row of a
+    ``wx.CheckListBox`` in one column, as GTK's own checked lists have them
+    (#873). wxGTK makes two columns, a check box column and a name column,
+    and Orca reads only the cell it's on unless the row it's on has changed:
+    Orca 46 compares row numbers even across lists, so Tab from row 1 of one
+    list to row 1 of the next read "check box checked" and no name, and Orca
+    50 never reads the whole row on Tab. A cell with a check box and a name
+    in it Orca reads as both ("Claude. check box checked.") every time.
+    GTK then reports a tick on the check box inside the cell, which Orca
+    doesn't read, since Orca is on the cell; the list's owner says the new
+    state (``filter_dialog``). Call it straight after making the list,
+    before ATK is asked about any row: a row's accessible made before keeps
+    the two-column shape. True if done. The model is unchanged, so wx's
+    calls (Check, IsChecked, the item text) work as before."""
+    if not IS_LINUX:
+        return False
+    try:
+        view, libs = _tree_view(checklist)
+        if view is None:
+            return False
+        gtk, _atk, gobject, _glib = libs
+        if gtk.gtk_tree_view_get_n_columns(view) != 2:
+            return False
+        box_column = gtk.gtk_tree_view_get_column(view, 0)
+        name_column = gtk.gtk_tree_view_get_column(view, 1)
+        boxes = _list_items(gtk.gtk_cell_layout_get_cells(box_column))
+        names = _list_items(gtk.gtk_cell_layout_get_cells(name_column))
+        if len(boxes) != 1 or len(names) != 1:
+            return False
+        # Kept while they're taken out of their columns. The check box's
+        # "toggled" handler, wx's, is on the renderer, so it stays.
+        box, name = gobject.g_object_ref(boxes[0]), gobject.g_object_ref(names[0])
+        gtk.gtk_tree_view_remove_column(view, name_column)
+        gtk.gtk_cell_layout_clear(box_column)
+        # The check box only as wide as itself, and the name in the rest:
+        # packed as wxGTK packed it, the two shared the spare width, and the
+        # names moved away from their boxes.
+        gtk.gtk_cell_layout_pack_start(box_column, box, False)
+        gtk.gtk_cell_layout_pack_start(box_column, name, True)
+        # wxGTK keeps the check in model column 0, and the item in column 1
+        # when there are check boxes.
+        gtk.gtk_cell_layout_add_attribute(box_column, box, b"active", 0)
+        gtk.gtk_cell_layout_add_attribute(box_column, name, b"text", 1)
+        gobject.g_object_unref(ctypes.c_void_p(box))
+        gobject.g_object_unref(ctypes.c_void_p(name))
+        # wxGTK made the check box column a fixed 22 pixels wide.
+        gtk.gtk_tree_view_column_set_sizing(box_column, _COLUMN_AUTOSIZE)
+        gtk.gtk_tree_view_column_set_expand(box_column, True)
+        return True
+    except Exception:  # noqa: BLE001 - never break the window over a list's shape
+        return False
+
+
+def put_cursor_on(listbox, row: int) -> bool:
+    """Make row `row` the tree view's cursor, in its first column. wx's
+    SetSelection only selects the row, and GTK's tree view sets a cursor
+    when it takes the focus only some of the time: after another dialog had
+    been open, Filter Sessions' lists had none, and Space, which GTK applies
+    to the cursor's column, ticked nothing (#873). True if set."""
+    if not IS_LINUX or row < 0:
+        return False
+    try:
+        view, libs = _tree_view(listbox)
+        if view is None:
+            return False
+        gtk = libs[0]
+        column = gtk.gtk_tree_view_get_column(view, 0)
+        path = gtk.gtk_tree_path_new_from_string(str(row).encode("ascii"))
+        if not path:
+            return False
+        try:
+            gtk.gtk_tree_view_set_cursor(view, ctypes.c_void_p(path),
+                                         ctypes.c_void_p(column) if column else None, False)
+        finally:
+            gtk.gtk_tree_path_free(ctypes.c_void_p(path))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cursor_of(listbox) -> tuple | None:
+    """(row, has a column) of the tree view's cursor, or None. For tests."""
+    if not IS_LINUX:
+        return None
+    try:
+        view, libs = _tree_view(listbox)
+        if view is None:
+            return None
+        gtk = libs[0]
+        path, column = ctypes.c_void_p(), ctypes.c_void_p()
+        gtk.gtk_tree_view_get_cursor(view, ctypes.byref(path), ctypes.byref(column))
+        if not path.value:
+            return None
+        try:
+            row = gtk.gtk_tree_path_get_indices(path)[0]
+        finally:
+            gtk.gtk_tree_path_free(path)
+        return row, bool(column.value)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def row_cell_children(listbox, row: int) -> int | None:
+    """How many accessibles are in row `row`'s first cell (2 for a check box
+    and a name together), or None. For tests."""
+    if not IS_LINUX:
+        return None
+    try:
+        accessible = _accessible(listbox)
+        view, libs = _tree_view(listbox)
+        if accessible is None or view is None:
+            return None
+        _gtk, atk, gobject, _glib = libs
+        cell = atk.atk_table_ref_at(accessible, row, 0)
+        if not cell:
+            return None
+        cell = ctypes.c_void_p(cell)
+        try:
+            return atk.atk_object_get_n_accessible_children(cell)
+        finally:
+            gobject.g_object_unref(cell)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def rest_of(shown: str, full: str) -> str:
     """What `full` says beyond `shown`, the row's own text, so Orca doesn't
     read the row twice. Matched word by word, since a row may be written

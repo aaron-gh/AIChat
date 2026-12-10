@@ -8,7 +8,9 @@ column and no header), which JAWS and NVDA read as checked or not checked as
 they do anywhere in Windows. wx's own CheckListBox isn't used there: it's an
 owner-drawn list box, and nothing tells a screen reader that its rows can be
 checked. On a Mac and on Linux, wx's CheckListBox is the system's own table
-with a check box in each row, so it's used as it is.
+with a check box in each row. On Linux, GTK's, it's set up as GTK's own
+checked lists are, so Orca reads a row's name and check box together and
+hears Space tick or clear it (#873, ``gtk_a11y``).
 
 The count line under the lists follows the choices; OK (or Enter) keeps them,
 Cancel (or Escape) leaves the filter as it was, and Reset puts every list
@@ -21,6 +23,7 @@ from typing import Callable, Dict, List, Optional
 import wx
 
 from .. import session_filter as sf
+from . import gtk_a11y
 from .a11y import set_accessible_name
 from .dialogs import _fit_width, press_focused_button_on_a_mac
 from .sizes import dialog_size, dip_width
@@ -38,6 +41,7 @@ class CheckedList:
         self.items = list(items)
         self._on_change = on_change
         self._quiet = False
+        self._one_column = False
         names = [item.name for item in self.items]
         rows = max(1, min(len(names), MOST_ROWS))
         if wx.Platform == "__WXMSW__":
@@ -54,6 +58,8 @@ class CheckedList:
             control.Bind(wx.EVT_SIZE, self._fill_width)
         else:
             control = wx.CheckListBox(parent, choices=names)
+            # Before anything asks ATK about a row (#873).
+            self._one_column = gtk_a11y.check_box_and_name_in_one_column(control)
             for index, value in enumerate(checked):
                 control.Check(index, value)
             row_height = control.GetCharHeight() + dip_width(control, 8)
@@ -76,6 +82,16 @@ class CheckedList:
         # Windows raises these for a check set in code too (``check``).
         if not self._quiet:
             self._on_change()
+        if self._one_column:
+            # The new state, as Orca says it for a check box (#873): GTK
+            # reports it on the check box inside the row's cell, and Orca,
+            # on the cell, doesn't read that. A state change reported from
+            # the cell itself Orca 50 checks against the cell's own state,
+            # which never has "checked", so it's an announcement from the
+            # dialog. wxGTK has set the check by now.
+            row = event.GetInt()
+            gtk_a11y.announce(wx.GetTopLevelParent(self.control),
+                              "Checked" if self.control.IsChecked(row) else "Not checked")
 
     def select(self, index: int) -> None:
         """The row a screen reader starts on when the list is reached: a list
@@ -87,6 +103,8 @@ class CheckedList:
             self.control.SetItemState(index, both, both)
         else:
             self.control.SetSelection(index)
+            # The row Space ticks, on Linux (#873).
+            gtk_a11y.put_cursor_on(self.control, index)
 
     def is_checked(self, index: int) -> bool:
         if isinstance(self.control, wx.ListCtrl):
