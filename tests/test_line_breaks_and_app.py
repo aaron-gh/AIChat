@@ -93,3 +93,23 @@ def test_hub_window_title_matching():
     assert app.is_hub_window_title("The Chat Place")
     assert app.is_hub_window_title("Fix the build — The Chat Place")
     assert not app.is_hub_window_title("The Chat Place notes.txt - Notepad")
+
+
+def test_wx_import_error_names_the_missing_library_in_a_built_copy():
+    # A Debian 13 desktop lacks libpcre2-32, which the AppImage's wxWidgets
+    # links to; the message must name it, not ask for pip.
+    from thechatplace.app import wx_import_error
+
+    exc = ImportError("libpcre2-32.so.0: cannot open shared object file: No such file or directory")
+    text = wx_import_error(exc, frozen=True, platform="linux")
+    assert "libpcre2-32.so.0" in text
+    assert "sudo apt install libpcre2-32-0" in text
+    assert "pip" not in text
+    assert "apt" not in wx_import_error(exc, frozen=True, platform="win32")
+
+
+def test_wx_import_error_from_source_asks_for_wxpython():
+    from thechatplace.app import wx_import_error
+
+    text = wx_import_error(ImportError("No module named 'wx'"), frozen=False)
+    assert "pip install -r requirements.txt" in text

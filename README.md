@@ -2058,6 +2058,10 @@ desktop has it), and these, which most desktops have and the rest install in one
 - **FUSE 2**, which runs AppImages: `sudo apt install libfuse2t64` on Debian 13 and Ubuntu 24.04
   (`libfuse2` on older ones), `sudo dnf install fuse-libs` on Fedora. Without it, an AppImage
   still runs with `--appimage-extract-and-run`, but slower to start.
+- **PCRE2 (32-bit) and libcurl**, which its wxWidgets needs: `sudo apt install libpcre2-32-0
+  libcurl4t64` on Debian 13 and Ubuntu 24.04 (Ubuntu's desktop has them; Debian's doesn't have
+  PCRE2's), `sudo dnf install pcre2-utf32 libcurl` on Fedora. Without them it doesn't start, and
+  run from a terminal it names the missing library.
 - **Orca** (45.2 or later; 49 or later reads announcements from the background) and
   **speech-dispatcher**: `sudo apt install orca speech-dispatcher`.
 - For formatted full messages (off by default on Linux; see Limitations), **WebKitGTK 4.1**:
