@@ -69,7 +69,9 @@ read from Orca 50.3's source:
   name twice. So the check box and the name go in one column
   (`check_box_and_name_in_one_column`), as GTK's own checked lists have them: one cell with two
   children, which Orca reads as "Claude. check box checked." every time. It's done straight after
-  the list is made; a row's accessible made before keeps the old shape. The model is wx's, so
+  the list is made; a row's accessible made before keeps the old shape. The check box is made
+  the focused cell within the row: with none, GTK spent the first Down or Up on focusing it,
+  and the row didn't move. The model is wx's, so
   `Check`, `IsChecked` and the item text work as before, and a click on the box still ticks it.
 - **The new state is announced.** GTK now reports a tick on the check box inside the cell. Orca
   46 reads a checked change only from the object it's on (the cell), and Orca 50 only from it or
