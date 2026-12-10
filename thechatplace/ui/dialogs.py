@@ -3472,6 +3472,24 @@ class WrappingText(wx.StaticText):
             self._laying_out = False
 
 
+def _refill_choice(choice: wx.Choice, labels) -> None:
+    """``choice``'s items made ``labels`` (at least one) without emptying it
+    on the way, as ``Set`` does. GTK makes an empty choice's button
+    insensitive, which takes the focus off it and leaves it nowhere: Chat
+    Options' agents, filled in once Claude Code had said them, left the
+    first Tab going back to the Agent box (#540). A row whose text changes
+    is put in anew, not rewritten: Orca read a rewritten row's old text
+    ("Your setting" for "Your setting (Default)"). The caller selects."""
+    for row, label in enumerate(labels):
+        if row >= choice.GetCount():
+            choice.Append(label)
+        elif choice.GetString(row) != label:
+            choice.Insert(label, row)
+            choice.Delete(row + 1)
+    while choice.GetCount() > len(labels):
+        choice.Delete(choice.GetCount() - 1)
+
+
 def _read_only_text(parent, value: str, name: str, min_height: int = 160,
                     style: int = 0) -> wx.TextCtrl:
     text = wx.TextCtrl(parent, value=value,
@@ -7918,7 +7936,7 @@ class ChatOptionsDialog(wx.Dialog):
             self._agent_values.append(agent)
             labels.append(f"{agent} (not found in this folder)" if choices is not None
                           else agent)
-        self.agent.Set(labels)
+        _refill_choice(self.agent, labels)
         self.agent.SetSelection(self._agent_values.index(agent))
         styles = list(choices.styles) if choices is not None else []
         mine = STYLE_DEFAULT_LABEL
@@ -7930,7 +7948,7 @@ class ChatOptionsDialog(wx.Dialog):
             self._style_values.append(style)
             labels.append(f"{style} (not found in this folder)" if choices is not None
                           else style)
-        self.style.Set(labels)
+        _refill_choice(self.style, labels)
         self.style.SetSelection(self._style_values.index(style))
         self._show_agent_about()
 
