@@ -447,6 +447,9 @@ def _declare_tree_calls(gtk, atk, gobject) -> None:
     gtk.gtk_cell_layout_get_cells.argtypes = [vp]
     gtk.gtk_cell_layout_pack_start.argtypes = [vp, vp, b]
     gtk.gtk_cell_layout_clear.argtypes = [vp]
+    gtk.gtk_cell_layout_get_area.restype = vp
+    gtk.gtk_cell_layout_get_area.argtypes = [vp]
+    gtk.gtk_cell_area_set_focus_cell.argtypes = [vp, vp]
     gtk.gtk_cell_layout_add_attribute.argtypes = [vp, vp, ctypes.c_char_p, i]
     gtk.gtk_tree_view_column_set_sizing.argtypes = [vp, i]
     gtk.gtk_tree_view_column_set_expand.argtypes = [vp, b]
@@ -527,6 +530,12 @@ def check_box_and_name_in_one_column(checklist) -> bool:
         # when there are check boxes.
         gtk.gtk_cell_layout_add_attribute(box_column, box, b"active", 0)
         gtk.gtk_cell_layout_add_attribute(box_column, name, b"text", 1)
+        # The check box has the focus within the row. With none, as clearing
+        # left it, GTK spent the first Down or Up in a list on giving it the
+        # focus, and the row stayed where it was.
+        area = gtk.gtk_cell_layout_get_area(box_column)
+        if area:
+            gtk.gtk_cell_area_set_focus_cell(ctypes.c_void_p(area), box)
         gobject.g_object_unref(ctypes.c_void_p(box))
         gobject.g_object_unref(ctypes.c_void_p(name))
         # wxGTK made the check box column a fixed 22 pixels wide.

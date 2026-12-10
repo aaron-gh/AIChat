@@ -261,6 +261,13 @@ def test_space_ticks_and_clears_the_row_and_orca_hears_it(dialog, monkeypatch):
         assert ai.is_checked(0) is checked_after
     assert said == [(dialog, "Not checked"), (dialog, "Checked")]
     assert dialog.count.GetValue() == "Shows 3 of 4 chats."
+    # The first Down moves the row: with no cell focused within the row, GTK
+    # spent it on focusing the check box.
+    assert gtk_a11y.send_key(dialog, 0xFF54)
+    assert gtk_a11y.send_key(dialog, 0xFF54, release=True)
+    for _ in range(10):
+        wx.Yield()
+    assert ai.control.GetSelection() == 1
     # A check set in code (Reset) isn't announced.
     dialog.reset()
     assert len(said) == 2
