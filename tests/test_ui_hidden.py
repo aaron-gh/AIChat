@@ -1847,6 +1847,28 @@ def test_settings_dialog_has_the_read_back_checkbox(frame):
         dialog.Destroy()
 
 
+@atk
+def test_settings_first_check_box_isnt_labelled_announcements(frame):
+    """wxGTK put the Announcements radio box's label on the check box after
+    it again when Speaking Rate was enabled, so Orca read "Announcements,
+    Announce when..." after the speech engine changed (#793)."""
+    from thechatplace.ui import gtk_a11y
+    from thechatplace.ui.dialogs import SettingsDialog
+    options = speech.default_options()
+    dialog = SettingsDialog(frame, speech.SpeechSettings(engine="auto"), options)
+    try:
+        pump(lambda: False, timeout=0.5)
+        assert "Announcements" not in gtk_a11y.labelled_by(dialog.all_sessions)
+        assert not dialog.rate_choice.IsEnabled()
+        dialog.engine_choice.SetSelection(next(i for i, o in enumerate(options) if o.has_rate))
+        dialog._update_rate_state()
+        assert dialog.rate_choice.IsEnabled()
+        pump(lambda: False, timeout=0.5)
+        assert "Announcements" not in gtk_a11y.labelled_by(dialog.all_sessions)
+    finally:
+        dialog.Destroy()
+
+
 def test_settings_dialog_lines_up_its_check_boxes(frame):
     """The agent check box once sat 4 pixels left of the rest (#368)."""
     from thechatplace.ui.dialogs import SettingsDialog

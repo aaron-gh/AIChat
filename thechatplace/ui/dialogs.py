@@ -2103,20 +2103,11 @@ class SettingsDialog(wx.Dialog):
                         "not just the open one")
         self.all_sessions.SetValue(speech.announce_all_sessions)
         outer.Add(self.all_sessions, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
-        if gtk_a11y.IS_LINUX:
-            # wxGTK makes a radio box's label the label of the control after
-            # it, at idle time, so Orca read this as "Announcements, Announce
-            # when...". It isn't one of Announcements' choices. A few idle
-            # events at most: a wxGTK that never links it there would
-            # otherwise keep this running for as long as Settings is open.
-            tries = [0]
-
-            def unlink(event):
-                event.Skip()
-                tries[0] += 1
-                if gtk_a11y.forget_labels(self.all_sessions) or tries[0] >= 20:
-                    self.Unbind(wx.EVT_IDLE, handler=unlink)
-            self.Bind(wx.EVT_IDLE, unlink)
+        # wxGTK makes a radio box's label the label of the control after it,
+        # so Orca read this as "Announcements, Announce when...". It isn't
+        # one of Announcements' choices. wxGTK does it again whenever a
+        # control is enabled, as Speaking Rate is (#793).
+        gtk_a11y.unlink_own_label(self.level)
 
         self.own_messages = wx.CheckBox(
             body, label="Read your own &messages back when they're sent")
@@ -6964,18 +6955,12 @@ class RewindDialog(wx.Dialog):
         self.what.Bind(wx.EVT_RADIOBOX, lambda e: self._describe())
         go.Bind(wx.EVT_BUTTON, lambda e: self._go())
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
-        if gtk_a11y.IS_LINUX:
-            # As in Settings: wxGTK links a radio box's label to the control
-            # after it at idle time, so Orca would read What Happens as
-            # "What goes back". A few idle events at most.
-            tries = [0]
-
-            def unlink(event):
-                event.Skip()
-                tries[0] += 1
-                if gtk_a11y.forget_labels(happens_label) or tries[0] >= 20:
-                    self.Unbind(wx.EVT_IDLE, handler=unlink)
-            self.Bind(wx.EVT_IDLE, unlink)
+        # As in Settings: wxGTK links a radio box's label to the next control
+        # that takes focus, at idle and again whenever the tab order changes.
+        # Here "What happens:" comes between and takes the link, but only
+        # while it does; this keeps What Happens from ever being read as
+        # "What goes back" (#793).
+        gtk_a11y.unlink_own_label(self.what)
         self._describe()
         wx.CallAfter(lambda: self and self.what.SetFocus())
 
