@@ -24,6 +24,7 @@ from theideaplace_appkit import sounds as appkit_sounds
 from .. import sound_events
 from ..speech import SpeechSettings
 from .a11y import set_row_text, refresh_list_item, set_accessible_name, set_list_items_accessible
+from .double_click import bind_double_click
 from .sizes import dialog_size, dip_width
 
 # The Scheme Actions menu.
@@ -661,7 +662,7 @@ class SoundTutorialDialog(wx.Dialog):
         # Space as in Tools, Sounds' list, which works on a Mac too (#574). Enter is caught before
         # the dialog would take it as pressing a button, so it plays and the dialog stays open.
         self.events.Bind(wx.EVT_KEY_DOWN, self._on_events_key)
-        self.events.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.play())
+        bind_double_click(self.events, lambda e: self.play())
         self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
         self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
         self.events.SetSelection(0)

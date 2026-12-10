@@ -784,6 +784,64 @@ def activated_by() -> tuple | None:
             gdk.gdk_event_free(event)  # GTK hands over a copy
 
 
+_enter_watched = False
+#: Every ``watch_alt_tap``'s, told of each Enter first by ``watch_enter``'s
+#: snooper, which may stop it: GTK asks no snooper after one that stops a
+#: key, and Alt let go after Alt+Enter would be taken for a tap of Alt.
+_ALT_TAPS: list = []
+
+
+def watch_enter(on_enter) -> bool:
+    """Call ``on_enter(keypad, held, top)`` for each press of Enter in the
+    app, before GTK gives it to any widget (#819, #827): ``keypad`` for the
+    keypad's Enter, ``held`` as ``activated_by``'s, and ``top`` the window
+    the key is for (the top-level window of GTK's grab, a menu's while one is
+    open), as a number ``toplevel_of`` can be compared with. A true return
+    stops the key there. Installed once, for the app's life; True when it is."""
+    global _enter_watched
+    if not IS_LINUX:
+        return False
+    if _enter_watched:
+        return True
+    try:
+        libs = _load()
+        if libs is None:
+            return False
+        gtk = libs[0]
+
+        def snoop(grab_widget, event, _data):
+            try:
+                key = ctypes.cast(event, ctypes.POINTER(_GdkEventKey)).contents
+                if key.type != _GDK_KEY_PRESS or key.keyval not in _ENTER_KEYVALS:
+                    return False
+                held = tuple(name for name, bit in (("Ctrl", 4), ("Alt", 8), ("Shift", 1))
+                             if key.state & bit)
+                top = gtk.gtk_widget_get_toplevel(grab_widget) if grab_widget else None
+                for tap in _ALT_TAPS:
+                    tap.press(key.keyval, key.state)
+                return bool(on_enter(key.keyval == 0xFF8D, held, top or 0))
+            except Exception:  # noqa: BLE001 - never stop a key reaching the app
+                return False
+
+        handler = _KEY_HANDLER(snoop)
+        gtk.gtk_key_snooper_install(ctypes.cast(handler, ctypes.c_void_p), None)
+        _KEPT.append(handler)  # GTK holds it for good, so it must stay alive
+        _enter_watched = True
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def toplevel_of(window) -> int:
+    """The number ``watch_enter`` gives for ``window``'s top-level window,
+    or 0."""
+    libs = _load()
+    widget = _widget(window) if libs else None
+    if widget is None:
+        return 0
+    return libs[0].gtk_widget_get_toplevel(widget) or 0
+
+
 def watch_alt_tap(window, on_tap) -> bool:
     """Call ``on_tap()`` when Alt is pressed and released on its own in
     ``window`` (a top-level window). True when it's watched. The snooper
@@ -798,6 +856,7 @@ def watch_alt_tap(window, on_tap) -> bool:
             return False
         gtk, _atk, gobject, _glib = libs
         tap = AltTap()
+        _ALT_TAPS.append(tap)
 
         def snoop(grab_widget, event, _data):
             # Every key in the app, dialogs too: only those for this window

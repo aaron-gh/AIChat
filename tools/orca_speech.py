@@ -129,6 +129,12 @@ STEPS = [
     Step("start", [], expect=["Fix the flaky upload test", "needs you"],
          expect_50=["The Chat Place", "Session list"]),
     Step("next session", ["Down"], expect=["Visual probe", "Chat Place session"]),
+    # Alt+Enter in a list is Properties, as anywhere else: GTK's list took it
+    # as a double-click, which opened the session (#827).
+    Step("Alt+Enter, the session's properties", ["alt+Return"],
+         expect=["Properties of Visual probe"], refuse=["Messages in Visual probe"]),
+    Step("properties closed, back in the session list", ["Escape"], expect=["Visual probe"],
+         refuse=["Messages in"]),
     # The reply in words, not its raw first line (#799).
     Step("open it", ["Return"], expect=["Messages in Visual probe", "What changed."],
          refuse=["# What changed"],
@@ -171,6 +177,12 @@ STEPS = [
     Step("retry, back to the chosen option", ["shift+Tab", "shift+Tab"],
          expect=["Conversation only"]),
     Step("retry closed, back in the messages", ["Escape"],
+         expect=["Messages in Visual probe"]),
+    # Alt+Enter on a message is its Properties; GTK's list took it as a
+    # double-click, which read the message in full (#827).
+    Step("Alt+Enter, the message's properties", ["alt+Return"],
+         expect=["Properties of message"]),
+    Step("message properties closed, back in the messages", ["Escape"],
          expect=["Messages in Visual probe"]),
     Step("settings", ["ctrl+comma"], expect=["Settings", "Announcements", "Full"],
          refuse=["unlabeled", "unlabelled"]),
@@ -692,12 +704,18 @@ STEPS = [
          refuse=["Messages in Express"]),
     Step("Express Columns, from the session list again", ["alt+v", "c"],
          expect=["Express Columns"]),
-    # The button itself: on GTK, Enter in Shown columns also removes the column.
-    # GTK puts OK last, after Cancel, and only OK says "unchanged", so this
-    # can't pass on Cancel.
+    # The button itself. GTK puts OK last, after Cancel, and only OK says
+    # "unchanged", so this can't pass on Cancel.
     Step("Shift+Tab round to OK", ["shift+Tab", "shift+Tab"],
          expect=["OK push button"], refuse=["Cancel push button"]),
     Step("OK, back on the Express row", ["Return"],
+         expect=["Express", "chats", "Express columns unchanged"],
+         refuse=["Messages in Express", "removed", "columns saved"]),
+    # Enter in Shown columns presses OK, as on Windows. GTK's list took it as
+    # a double-click first, which removed the column, and OK saved that (#819).
+    Step("Express Columns, to press Enter in Shown columns", ["alt+v", "c"],
+         expect=["Express Columns"]),
+    Step("Enter in Shown columns, OK and nothing removed", ["Return"],
          expect=["Express", "chats", "Express columns unchanged"],
          refuse=["Messages in Express", "removed", "columns saved"]),
     # Go to Express (#824), there and back from the session list, a message
