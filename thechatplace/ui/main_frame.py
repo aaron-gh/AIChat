@@ -116,7 +116,7 @@ from ..updater import (AVAILABLE, FAILED, CheckResult, UpdateService, installed_
 from . import gtk_a11y, mac_a11y
 from .sizes import dialog_size, dip
 from .typing_box import TypingBox
-from .a11y import (announce_list_emptied, delete_rows, refresh_list_item, select_row,
+from .a11y import (announce_list_emptied, delete_rows, refresh_list_item, rewrite_rows, select_row,
                    set_accessible_name, set_empty_list_text, set_list_description, set_list_state,
                    set_list_items_accessible, set_row_text, set_voiceover_menu)
 from .notify import Notifier
@@ -1726,17 +1726,23 @@ class MainFrame(CodexChats, RelayChats, RewindChats, AgentChats, SessionToolsHos
                 select_row(self.session_list, self._list_keys_before_delete(index, len(keys)))
             return
 
-        self.session_list.Set(lines)
+        if wx.Platform == "__WXGTK__" and self.session_list.GetCount() == len(self._list_keys):
+            # Only the rows that moved, came or went are replaced: Orca 46
+            # takes new objects for ones thrown away now and then, and says
+            # nothing about them (#606).
+            rewrite_rows(self.session_list, self._list_keys, keys, lines)
+        else:
+            self.session_list.Set(lines)
         self._list_keys = keys
         for key in keys:
             wrote(key)
         self._sync_no_session_line()
         if not lines:
             return
-        if selected_key in keys:
-            self.session_list.SetSelection(keys.index(selected_key))
-        else:
-            self.session_list.SetSelection(min(max(index, 0), len(keys) - 1))
+        row = (keys.index(selected_key) if selected_key in keys
+               else min(max(index, 0), len(keys) - 1))
+        if self.session_list.GetSelection() != row:
+            self.session_list.SetSelection(row)
 
     def _announce_if_list_emptied(self):
         """Call after the session list may have lost its last row: if it's now empty and has
