@@ -420,13 +420,11 @@ def test_held_down_on_linux_the_key_is_asked_after_until_its_let_go(frame, env, 
 
 
 @pytest.mark.parametrize("linux, by, does", [
-    (True, ("enter", ()), "open"), (True, ("enter", ("Shift",)), "read"),
-    (True, ("enter", ("Alt",)), "properties"), (True, ("enter", ("Ctrl",)), None),
-    (True, ("key", ()), None), (True, ("mouse", ()), "open"), (True, None, "open"),
-    (False, None, "read")])
-def test_linux_enter_in_express_opens_the_chat(frame, env, monkeypatch, linux, by, does):
-    """GTK's list turns Enter, and Space, into a double-click, before the
-    window's hook. Real ones are in tools/orca_speech.py."""
+    (True, ("enter", ()), None), (True, ("enter", ("Alt",)), None), (True, ("key", ()), None),
+    (True, ("mouse", ()), "read"), (True, None, "read"), (False, None, "read")])
+def test_a_double_click_in_express_reads_the_reply(frame, env, monkeypatch, linux, by, does):
+    """GTK's list turns Enter, and Space, into a double-click as well (#824,
+    #827): only the mouse's is one. Enter goes to the window's hook (below)."""
     from thechatplace.ui import gtk_a11y
     replies(env)
     turn_on(frame)
@@ -441,6 +439,26 @@ def test_linux_enter_in_express_opens_the_chat(frame, env, monkeypatch, linux, b
     monkeypatch.setattr(frame, "express_open_chat", lambda: did.append("open"))
     frame.chat_list.ProcessEvent(wx.CommandEvent(wx.wxEVT_LISTBOX_DCLICK,
                                                  frame.chat_list.GetId()))
+    assert did == ([does] if does else [])
+
+
+@pytest.mark.parametrize("held, does", [
+    ((), "open"), (("Shift",), "read"), (("Alt",), "properties"), (("Ctrl",), None)])
+def test_enter_in_express_goes_to_the_windows_hook(frame, env, keys, monkeypatch, held, does):
+    """As GTK's key snooper gives it on Linux (double_click.enter_in_list),
+    before wxGTK's list takes it as a double-click. Real keys are in
+    tools/orca_speech.py."""
+    from thechatplace.ui.double_click import enter_in_list
+    replies(env)
+    turn_on(frame)
+    open_express(frame)
+    row_of(frame, "Blocked one")
+    keys.on("chat_list")
+    did = []
+    monkeypatch.setattr(frame, "_run_command", did.append)
+    monkeypatch.setattr(frame, "express_read_reply", lambda: did.append("read"))
+    monkeypatch.setattr(frame, "express_open_chat", lambda: did.append("open"))
+    enter_in_list(frame.chat_list, held=held)
     assert did == ([does] if does else [])
 
 

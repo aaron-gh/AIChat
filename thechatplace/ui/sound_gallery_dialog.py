@@ -13,6 +13,7 @@ from theideaplace_appkit import soundgallery as shared
 
 from .. import sound_events, sound_gallery
 from .a11y import set_accessible_name, set_list_items_accessible
+from .double_click import bind_double_click
 from .sizes import dialog_size, dip
 
 LOADING = "Loading the sound scheme gallery…"
@@ -62,7 +63,7 @@ class SoundGalleryDialog(wx.Dialog):
         self.SetEscapeId(wx.ID_CANCEL)
 
         self.list.Bind(wx.EVT_LISTBOX, lambda e: self._show())
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.on_add())
+        bind_double_click(self.list, lambda e: self.on_add())
         self.list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
         self.add.Bind(wx.EVT_BUTTON, lambda e: self.on_add())
         self.reload.Bind(wx.EVT_BUTTON, lambda e: self.on_reload())

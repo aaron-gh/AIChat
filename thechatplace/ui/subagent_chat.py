@@ -24,6 +24,7 @@ from .a11y import (refresh_list_item, select_row, set_accessible_name, set_list_
                    set_list_state, set_rows, set_voiceover_menu)
 from .dialogs import press_focused_button_on_a_mac
 from ..message_columns import DEFAULT_MESSAGE_FIELDS
+from .double_click import bind_double_click
 from .message_rows import MessageRows, prepare_words
 from .sizes import dialog_size
 
@@ -86,7 +87,7 @@ class SubagentChatDialog(wx.Dialog):
         self.SetEscapeId(wx.ID_CANCEL)
         self.activity.Bind(wx.EVT_CHECKBOX, lambda e: self.set_activity(self.activity.GetValue()))
         self.list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.read_selected())
+        bind_double_click(self.list, lambda e: self.read_selected())
         self.list.Bind(wx.EVT_CONTEXT_MENU, lambda e: self._show_menu())
         set_voiceover_menu(self.list, self._show_menu)
         self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
