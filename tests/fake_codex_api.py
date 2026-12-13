@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 home = Path(os.environ['CODEX_HOME'])
@@ -12,8 +13,14 @@ logged_in = False
 pending = None
 
 
+writing = threading.Lock()
+
+
 def emit(value):
-    print(json.dumps(value), flush=True)
+    # Late usage is written from another thread: one line at a time.
+    with writing:
+        sys.stdout.write(json.dumps(value) + '\n')
+        sys.stdout.flush()
 
 
 def event(method, params):
@@ -80,7 +87,7 @@ for line in sys.stdin:
                             'error': {'codexErrorInfo': {'responseStreamDisconnected': {'httpStatusCode': 200}}}})
         if scenario == 'rerouted' and t['count'] > 1:
             event('model/rerouted', {'threadId': tid, 'turnId': turn, 'toModel': 'unpriced-model'})
-        if scenario not in ('missing', 'late-usage'):
+        if scenario not in ('missing', 'late-usage', 'usage-when-told'):
             # Refused requests do not advance reported token totals.
             count = t['count'] - (1 if scenario in ('401', 'unauthorized') else 0)
             usage = {'last': total(1), 'total': total(count), 'modelContextWindow': 400000}
@@ -105,6 +112,18 @@ for line in sys.stdin:
             timer = threading.Timer(.85, event, ('thread/tokenUsage/updated', params_late))
             timer.daemon = True
             timer.start()
+        if scenario == 'usage-when-told':
+            # The usage comes only once the test has made SEND_USAGE-<turn> (in
+            # CODEX_HOME), so it is late however slow the machine is (#817).
+            params_late = {'threadId': tid, 'turnId': turn, 'tokenUsage': {'last': total(1), 'total': total(t['count']), 'modelContextWindow': 400000}}
+            def when_told(params_late=params_late, turn=turn):
+                signal = home / ('SEND_USAGE-' + turn)
+                for _ in range(3000):
+                    if signal.exists():
+                        event('thread/tokenUsage/updated', params_late)
+                        return
+                    time.sleep(.01)
+            threading.Thread(target=when_told, daemon=True).start()
         continue
     elif method == 'turn/steer':
         result = {'turnId': params['expectedTurnId']}
