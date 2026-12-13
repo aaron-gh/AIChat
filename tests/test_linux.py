@@ -366,7 +366,8 @@ def test_off_linux_nothing_is_touched():
     assert gtk_a11y.set_label(object(), "x") is False
     assert gtk_a11y.set_role(object(), "label") is False
     assert gtk_a11y.announce(object(), "x") is False
-    assert gtk_a11y.forget_labels(object()) == 0
+    assert gtk_a11y.unlink_own_label(object()) is False
+    assert gtk_a11y.labelled_by(object()) is None
     assert gtk_a11y.focus_web_view(object()) is False
     assert gtk_a11y.focus_inside(object()) is False
     assert gtk_a11y.label_target_is_inner(object(), object()) is None
@@ -544,6 +545,48 @@ def test_the_orca_audit_finds_a_choice_boxs_unnamed_button(app):
         _show(frame, choice)
         found = gtk_a11y.combo_buttons(frame)
         assert len(found) == 1 and found[0]["name"] == ""
+    finally:
+        frame.Destroy()
+
+
+@atk
+def test_a_radio_boxs_label_stays_off_the_control_after_it(app):
+    """wxGTK makes a radio box's label the label of the next control that
+    takes focus, at idle and again each time the tab order changes, so
+    Orca read Settings' first check box as "Announcements, Announce when..."
+    whenever Speaking Rate was enabled after Settings opened (#793). With
+    unlink_own_label it stays off, after any number of changes. The second
+    radio box is the control case: wxGTK's own behaviour."""
+    import wx
+
+    def idle():
+        for _ in range(5):
+            wx.GetApp().ProcessPendingEvents()
+            wx.WakeUpIdle()
+            wx.YieldIfNeeded()
+
+    frame = wx.Frame(None)
+    try:
+        panel = wx.Panel(frame)
+        level = wx.RadioBox(panel, label="Announcements", choices=["Full", "Off"])
+        first = wx.CheckBox(panel, label="&First")
+        plain = wx.RadioBox(panel, label="Plain", choices=["One", "Two"])
+        second = wx.CheckBox(panel, label="&Second")
+        rate = wx.Choice(panel, choices=["Default", "Fast"])
+        rate.Disable()
+        assert gtk_a11y.unlink_own_label(level) is True
+        assert gtk_a11y.unlink_own_label(first) is False  # a check box has no own label
+        frame.Show()
+        idle()
+        assert "Plain" in gtk_a11y.labelled_by(second)
+        assert "Announcements" not in gtk_a11y.labelled_by(first)
+        for _ in range(2):
+            rate.Enable()
+            idle()
+            assert "Announcements" not in gtk_a11y.labelled_by(first)
+            rate.Disable()
+            idle()
+        assert "Plain" in gtk_a11y.labelled_by(second)
     finally:
         frame.Destroy()
 

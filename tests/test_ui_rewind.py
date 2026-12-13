@@ -9,6 +9,7 @@ wx = pytest.importorskip("wx")
 
 from test_ui_hidden import env, fake_runner, frame, select, settle  # noqa: F401,E402
 from fake_env import add_desktop, add_transcript, now_ms, pump  # noqa: E402
+from markers import atk  # noqa: E402
 from records import (assistant_block, lines, other, text_block, tool_result,  # noqa: E402
                      tool_use_block, user_text)
 from thechatplace import rewind  # noqa: E402
@@ -402,6 +403,30 @@ def test_rewind_dialog_names_its_controls_and_says_what_happens(frame, env):
         dialog.what.SetSelection(1)
         dialog._go()
         assert dialog.choice == rewind.CONVERSATION
+    finally:
+        dialog.Destroy()
+
+
+@atk
+def test_what_happens_is_labelled_by_its_own_label_only(frame, env):
+    """On Linux, What Happens is labelled "What happens:", never by the
+    What Goes Back radio box's label, after the tab order is realized and
+    after a control is enabled again, which realizes it again (#793)."""
+    from thechatplace.transcript import parse_lines
+    from thechatplace.ui import gtk_a11y
+    from thechatplace.ui.dialogs import RewindDialog
+    records, _parts = two_turns(checkpointed=False)
+    tr = parse_lines(lines(*records))
+    message = [m for m in tr.messages if m.kind == USER][1]
+    dialog = RewindDialog(frame, rewind.plan_rewind("Fixes", tr, message, can_rewind_files=True))
+    try:
+        for _ in range(2):
+            pump(lambda: False, timeout=0.5)
+            labels = gtk_a11y.labelled_by(dialog.happens)
+            assert "What happens:" in labels and "What goes back" not in labels
+            dialog.go.Disable()
+            pump(lambda: False, timeout=0.2)
+            dialog.go.Enable()
     finally:
         dialog.Destroy()
 
