@@ -400,6 +400,42 @@ def test_agent_description_box_shows_the_chosen_agents_whole_description(frame, 
         dialog.Destroy()
 
 
+def test_agents_and_styles_arriving_never_empty_the_boxes(frame, folder):
+    """They come once Claude Code has said them, with the focus on the Agent
+    box by then. Emptied for a moment, as Set does, GTK took the focus off
+    it and left it nowhere, so the first Tab went back to it (#540). A row
+    rewritten in place was read by Orca with its old text."""
+    from thechatplace.chat_options import ChatChoices, choices_from_init
+    from thechatplace.ui.dialogs import ChatOptionsDialog
+    dialog = ChatOptionsDialog(frame, "Mine", folder, feedback=lambda text: None)
+    counts = []
+    try:
+        for box in (dialog.agent, dialog.style):
+            for name in ("Set", "Clear"):
+                setattr(box, name, lambda *a, **k: pytest.fail("emptied"))
+            setattr(box, "SetString", lambda *a, **k: pytest.fail("rewritten"))
+            for name in ("Delete", "Insert", "Append"):
+                def counted(*args, _box=box, _call=getattr(box, name)):
+                    result = _call(*args)
+                    counts.append(_box.GetCount())
+                    return result
+                setattr(box, name, counted)
+        dialog._choices_loaded(choices_from_init({
+            "agents": [{"name": "code-reviewer"}, {"name": "Explore"}],
+            "available_output_styles": ["Concise", "Explanatory"], "output_style": "Concise"}))
+        assert list(dialog.agent.GetStrings()) == [
+            "None (Claude Code's default)", "code-reviewer", "Explore"]
+        assert list(dialog.style.GetStrings()) == [
+            "Your setting (Concise)", "Concise", "Explanatory"]
+        # A later answer with fewer: the rows go from the end, never all.
+        dialog._choices_loaded(ChatChoices(agents=(), styles=()))
+        assert list(dialog.agent.GetStrings()) == ["None (Claude Code's default)"]
+        assert dialog.agent.GetSelection() == 0 and dialog.style.GetCount() == 1
+        assert counts and min(counts) >= 1
+    finally:
+        dialog.Destroy()
+
+
 def test_agent_description_box_for_an_agent_the_folder_no_longer_lists(frame, folder):
     from thechatplace.chat_options import ChatOptions, choices_from_init
     from thechatplace.ui.dialogs import ChatOptionsDialog
